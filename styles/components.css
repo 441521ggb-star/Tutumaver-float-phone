@@ -6051,7 +6051,8 @@
 /* Shared photo workflow; existing settings dialog typography and spacing are reused. */
 .unified-text-image{display:block;position:relative;width:100%;max-width:262px;aspect-ratio:1;overflow:hidden;border:0;padding:0;border-radius:inherit;background:transparent;color:inherit;font:inherit;cursor:pointer;text-align:left}
 .unified-text-image>img{display:block;width:100%;height:100%;object-fit:cover}
-.unified-text-image:not(.has-image)>span{position:absolute;inset:12%;display:flex;align-items:center;justify-content:center;overflow:auto;white-space:pre-wrap;text-align:center;color:#3c3c3c;font:inherit}
+.unified-text-image:not(.has-image){border:1px solid currentColor;border-color:color-mix(in srgb,currentColor 25%,transparent);border-radius:8px}
+.unified-text-image:not(.has-image)>span{position:absolute;inset:12%;align-content:safe center;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;text-align:center;font:inherit}
 .unified-text-image.has-image>img{height:auto;min-height:100%;max-height:none}
 .unified-text-image.has-image:not([style])>img{height:100%;min-height:0}
 .unified-image-preview{display:block;max-width:100%;max-height:50dvh;object-fit:contain;margin:0 auto 12px}
