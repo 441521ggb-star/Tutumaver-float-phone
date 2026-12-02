@@ -767,6 +767,8 @@ export function loadNativeTimeline(
     for (const xiaohongshuEntry of xiaohongshuEntries) {
         entries.push({
             id: xiaohongshuEntry.id,
+            memoryEventGroup: xiaohongshuEntry.noteId?`xiaohongshu:post:${xiaohongshuEntry.noteId}`:undefined,
+            memoryCountGroup:xiaohongshuEntry.memoryBatchId?`xiaohongshu:batch:${xiaohongshuEntry.noteId||''}:${xiaohongshuEntry.memoryBatchId}`:undefined,
             sourceKeys: xiaohongshuEntry.sourceKeys,
             sourceApp: "xiaohongshu",
             sourceDetail: "xiaohongshu",
@@ -788,6 +790,8 @@ export function loadNativeTimeline(
     for (const weverseEntry of weverseEntries) {
         entries.push({
             id: weverseEntry.id,
+            memoryEventGroup:weverseEntry.postId?`weverse:post:${weverseEntry.postId}`:undefined,
+            memoryCountGroup:weverseEntry.memoryBatchId?`weverse:batch:${weverseEntry.postId||''}:${weverseEntry.memoryBatchId}`:undefined,
             sourceApp: "weverse",
             sourceDetail: "weverse",
             shared: weverseEntry.shared,
