@@ -1167,7 +1167,6 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets, initialL
   useEffect(()=>{if(activeApp==="netflix")setNetflixVisited(true);},[activeApp]);
   const [chatVisited,setChatVisited]=useState(false),[wvsVisited,setWvsVisited]=useState(false);
   useEffect(()=>{if(activeApp==='chat')setChatVisited(true);if(activeApp==='weverse')setWvsVisited(true);window.dispatchEvent(new CustomEvent('rabbit-app-visibility',{detail:activeApp}));},[activeApp]);
-  useEffect(()=>{if(draftTheme.showDesktopRecents!==true){setShowRecents(false);setRecentApps([]);}},[draftTheme.showDesktopRecents]);
   const [chatLiveToOpen, setChatLiveToOpen] = useState<string | null>(null);
   useEffect(() => {
     const open = (event: Event) => {
@@ -1410,6 +1409,7 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets, initialL
   );
   const [savedTheme, setSavedTheme] = useState<ThemeProfile>(() => initialThemeProfile ?? readInitialThemeProfile());
   const [draftTheme, setDraftTheme] = useState<ThemeProfile>(() => initialThemeProfile ?? readInitialThemeProfile());
+  useEffect(()=>{if(draftTheme.showDesktopRecents!==true){setShowRecents(false);setRecentApps([]);}},[draftTheme.showDesktopRecents]);
   useEffect(() => {
     activeAppRef.current = activeApp;
   }, [activeApp]);
@@ -1772,7 +1772,6 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets, initialL
   // Keep phoneThemeStyle for non-CSS-variable inline styles only (wallpaper, etc.)
   const phoneThemeStyle = useMemo<CSSProperties>(() => {
     return {} as CSSProperties;
-  }, []);
   }, []);
   useEffect(()=>{
     if(activeApp||showRecents||!desktopReady||draftTheme.showDesktopRecents!==true)return;
