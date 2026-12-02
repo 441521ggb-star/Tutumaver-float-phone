@@ -1,3 +1,6 @@
+import { pruneSummarizedRaw } from "./memory-raw-retention";
+import { loadMemoryConfig } from "./memory-storage";
+import type { MemoryEntry } from "./memory-types";
 import { activeLivePrompt, isLiveInteractionApp } from "./live-activity";
 import { chatGiftSourceLabel } from "./chat-gift-label";
 import { forwardedChatPrompt } from "./chat-forward";
@@ -74,6 +77,7 @@ export interface AssemblerInput {
     scheduleSummary?: string;
     currentSchedule?: string;
     longTermMemories?: string;
+    memoryRecallEntries?: readonly MemoryEntry[];
     coreMemories?: string;
     worldBookActivationContext?: string;  // override history-based keyword activation context
     activateAllWorldBooks?: boolean;      // true = skip keyword matching, activate all non-disabled entries
@@ -629,6 +633,10 @@ function isWBAtDepthPosition(entry: WorldBookEntry): boolean {
  * 预设里没有的东西一律不注入——不存在人设/世界书/记忆的硬编码兜底。
  */
 export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
+    const hasRawTimeline = Boolean(input.unifiedRecentItems?.length);
+    if (hasRawTimeline && input.longTermMemories?.trim() && input.memoryRecallEntries?.length && input.preset && buildProcessingOrder(input.preset).some(p => p.marker && p.identifier === 'memoryLongTerm' && isPromptEnabled(p,input.preset!.prompt_order))) {
+        input = {...input, unifiedRecentItems: pruneSummarizedRaw(input.unifiedRecentItems!, input.history, [{id:input.character.id,entries:input.memoryRecallEntries}], loadMemoryConfig(), input.appId || 'chat')};
+    }
     const { character, history, preset, worldBooks, regexes, userIdentity: rawUserIdentity, userName = "User",
         longTermMemories, coreMemories, scheduleSummary } = input;
     const userIdentity = filterUserIdentityForCharacter(rawUserIdentity, character);
@@ -1638,6 +1646,7 @@ export interface GroupMemberData {
     currentSchedule?: string;
     coreMemories?: string;
     longTermMemories?: string;
+    memoryRecallEntries?: readonly MemoryEntry[];
     currentStateValues?: StateValue[];
     characterRelations?: string;
 }
@@ -1802,6 +1811,10 @@ function pushGroupChronologicalShortTermBlocks(params: {
  * and the AI is asked to respond as all characters simultaneously.
  */
 export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessage[] {
+    const hasRawTimeline = Boolean(input.unifiedRecentItems?.length);
+    if (hasRawTimeline && input.preset && buildProcessingOrder(input.preset).some(p => p.marker && p.identifier === 'memoryLongTerm' && isPromptEnabled(p,input.preset!.prompt_order))) {
+        input = {...input, unifiedRecentItems: pruneSummarizedRaw(input.unifiedRecentItems!, input.history, input.members.map(m=>({id:m.character.id,entries:m.longTermMemories?.trim()?m.memoryRecallEntries||[]:[]})), loadMemoryConfig(), 'group_chat')};
+    }
     const {
         members, history, preset, regexes, userIdentity: rawUserIdentity,
         userName = "User", groupName, memberNames,

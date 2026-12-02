@@ -2077,6 +2077,7 @@ export async function buildChatPromptMessages(
         currentSchedule,
         coreMemories,
         longTermMemories,
+        memoryRecallEntries: memResults || [],
         worldBookActivationContext: options?.worldBookActivationContext || wbActivationContext,
         activateAllWorldBooks: options?.activateAllWorldBooks,
         recentBlocks,

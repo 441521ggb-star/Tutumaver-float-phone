@@ -382,6 +382,7 @@ async function buildGroupChatPromptMessages(
             promptTimestampOptions: getPromptTimestampOptionsForTimeContext(memberTimeContext),
         });
         let coreMemories = "", longTermMemories = "";
+        let memoryRecallEntries: import("./memory-types").MemoryEntry[] = [];
         try {
             const [coreResults, results] = await Promise.all([
                 retrieveCoreMemoriesForPrompt(charId, memConfig),
@@ -389,6 +390,7 @@ async function buildGroupChatPromptMessages(
             ]);
             coreMemories = formatCoreMemories(coreResults);
             longTermMemories = formatLongTermMemories(results);
+            memoryRecallEntries = results;
         } catch { /* ignore */ }
         return {
             character,
@@ -397,6 +399,7 @@ async function buildGroupChatPromptMessages(
             currentSchedule,
             coreMemories,
             longTermMemories,
+            memoryRecallEntries,
             currentStateValues: getLatestCharacterStateValues(charId),
         };
     });

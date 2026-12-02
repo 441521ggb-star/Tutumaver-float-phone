@@ -1,3 +1,5 @@
+import {dialogueUnits,type RawDialogueRow,type RawMemoryProjection} from './raw-memory-dialogue';
+import { chatMemoryRawVersion, memoryRawVersion, memoryEventVersion, timelineEntryKey, isAutomaticMemoryEvent } from "./memory-classification";
 import { chatGiftSourceLabel } from "./chat-gift-label";
 import { contactIntroductionEntries } from "./contact-introduction";
 import {loadCity,cityEntries} from './icity-store';
@@ -85,6 +87,11 @@ export function fitContextText(text: string, budget: number): string {
 }
 
 export type NativeTimelineEntry = {
+    transient?: boolean;
+    memoryEventGroup?: string;
+    memoryCountGroup?: string;
+    dialogue?: RawDialogueRow;
+    dialogueRows?: RawDialogueRow[];
     id: string;
     sourceApp: "chat" | "sms" | "moments" | "story" | "vn" | "map" | "game" | "diary" | "xiaohongshu" | "weverse" | "twitter" | "interview_magazine" | "cocreate" | "checkphone" | "custom_app" | "worldline" | "phone";
     sourceDetail?: "direct" | "sms" | "group" | "system" | "story" | "chat_offline" | "game" | "diary_entry" | "notewall" | "xiaohongshu" | "weverse" | "twitter" | "black_market_theater" | "interview_issue" | "interview_shared_issue" | "cocreate_project" | "checkphone" | "custom_app_event" | "worldline_event" | "worldline_shared_event" | "phone_call"; // chat sub-type: 1:1 vs group chat vs system note
@@ -101,6 +108,10 @@ export type NativeTimelineEntry = {
     shared?: boolean;
     sourceKeys?: string[];
     knownByCharacterIds?: string[];
+    rawVersion?: string;
+    memoryStream?: string;
+    memorySide?: string;
+    memoryUnits?: number;
     customAppId?: string;
     customAppName?: string;
     customAppLabel?: string;
@@ -135,6 +146,14 @@ export type UnifiedRecentItem =
     | {
         kind: "event";
         entryId?: string;
+        rawKey?: string;
+        rawVersion?: string;
+        memoryEventGroup?: string;
+        memoryCountGroup?: string;
+        memoryStream?: string;
+        memorySide?: string;
+        memoryUnits?: number;
+        daily?: boolean;
         sourceKeys?: string[];
         knownByCharacterIds?: string[];
         timestamp: string;
@@ -325,6 +344,7 @@ export function loadNativeTimeline(
                 id: msg.id,
                 sourceApp: "chat",
                 sourceDetail: "group",
+                rawVersion: chatMemoryRawVersion(msg), memoryStream: `chat:${gs.id}`, memorySide: msg.role,
                 groupSessionId: gs.id,
                 groupName: gs.groupName || "群聊",
                 timestamp: msg.createdAt,
@@ -458,6 +478,7 @@ export function loadNativeTimeline(
                 id: msg.id,
                 sourceApp: "chat",
                 sourceDetail: "direct",
+                rawVersion: chatMemoryRawVersion(msg), memoryStream: `chat:${session.id}`, memorySide: msg.role,
                 timestamp: msg.createdAt,
                 content: `${msgLabel} ${sender}: ${content}`,
             });
@@ -470,7 +491,7 @@ export function loadNativeTimeline(
     // multiplying tokens for every short text / virtual number.
     // Older SMS overwrite packs may not export the projection helper yet.
     // Keep character generation working while an earlier SMS bundle is installed.
-    const smsLoader = (smsStorage as unknown as Record<string, unknown>).loadSmsProjectionEntries as undefined | ((id: string, options: { afterTimestamp?: string; userName?: string; charName?: string; excludeThreadId?: string }) => Array<{ id: string; timestamp: string; content: string }>);
+    const smsLoader = (smsStorage as unknown as Record<string, unknown>).loadSmsProjectionEntries as undefined | ((id: string, options: { afterTimestamp?: string; userName?: string; charName?: string; excludeThreadId?: string }) => RawMemoryProjection[]);
     const smsEntries = typeof smsLoader === "function" ? smsLoader(characterId, {
         afterTimestamp: options?.afterTimestamp,
         userName,
@@ -478,7 +499,7 @@ export function loadNativeTimeline(
         excludeThreadId: options?.excludeSmsThreadId,
     }) : [];
     for (const smsEntry of smsEntries) {
-        entries.push({
+        entries.push({ ...smsEntry,
             id: smsEntry.id,
             sourceApp: "sms",
             sourceDetail: "sms",
@@ -783,6 +804,7 @@ export function loadNativeTimeline(
     const twitterEntries = loadTwitterProjectionEntries(characterId, options?.afterTimestamp);
     for (const twitterEntry of twitterEntries) {
         entries.push({
+            ...twitterEntry,
             id: twitterEntry.id,
             shared: twitterEntry.shared,
             sourceKeys:twitterEntry.sourceKeys,
@@ -926,9 +948,10 @@ export function loadNativeTimeline(
         if (call.characterId !== characterId) continue;
         const timestamp = new Date(call.endedAt).toISOString();
         if (options?.afterTimestamp && timestamp <= options.afterTimestamp) continue;
+        const dialogueRows=call.transcript.map(line=>({id:line.id,timestamp:new Date(line.createdAt||call.endedAt).toISOString(),sender:line.role==='assistant'?charName:userName,isUser:line.role==='user',original:line.original,translated:line.translated}));
         const conversation = call.transcript.map(line => `${line.role === "assistant" ? charName : userName}：${line.original}${line.translated ? `（译：${line.translated}）` : ""}`).join(" / ");
-        entries.push({ id: call.id, sourceApp: "phone", sourceDetail: "phone_call", sourceKeys: [`phone:${call.id}`], timestamp,
-            content: `${formatPromptEventLabel("电话", timestamp, timeAware, timestampOptions)} ${call.direction === "outgoing" ? `${userName}拨给${charName}` : `${charName}拨给${userName}`}：${({ completed: "已接通", missed: "未接", declined: "拒接", canceled: "已取消", busy: "忙线" } as const)[call.status]}。${conversation ? clipTimelineText(conversation, 2400) : "没有通话内容记录；不要推断原因"}` });
+        entries.push({ id: call.id, sourceApp: "phone", sourceDetail: "phone_call", dialogueRows, memoryUnits:dialogueUnits(dialogueRows), sourceKeys: [`phone:${call.id}`], timestamp,
+            content: `${formatPromptEventLabel("电话", timestamp, timeAware, timestampOptions)} ${call.direction === "outgoing" ? `${userName}拨给${charName}` : `${charName}拨给${userName}`}：${({ completed: "已接通", missed: "未接", declined: "拒接", canceled: "已取消", busy: "忙线" } as const)[call.status]}。${conversation ? conversation : "没有通话内容记录；不要推断原因"}` });
     }
 
     // One Worldline event is stored once. Each character sees only their explicit projection.
@@ -1284,7 +1307,7 @@ export function prepareShortTermContext(
         | { kind: "entry"; timestamp: string; tokens: number; entryId: string; sourceTag: string }
         | { kind: "history"; timestamp: string; tokens: number; msgIdx: number };
 
-    for (const block of raw) block.entries = block.entries.map(e => ({...e, content: fitContextText(e.content, budget > 0 ? Math.max(1,budget - 4) : 0)}));
+    for (const block of raw) block.entries = block.entries.map(e => ({...e, rawVersion: memoryEventVersion(e), content: fitContextText(e.content, budget > 0 ? Math.max(1,budget - 4) : 0)}));
     const pool: PoolItem[] = [];
     const entryMeta = new Map<string, { entry: NativeTimelineEntry; sourceTag: string }>();
     for (const r of raw) {
@@ -1360,6 +1383,8 @@ export function prepareShortTermContext(
                 sourceTag: meta.sourceTag,
                 text: meta.entry.content,
                 entryId: meta.entry.id,
+                rawKey: timelineEntryKey(meta.entry), rawVersion: memoryEventVersion(meta.entry), daily: isAutomaticMemoryEvent(meta.entry),
+                memoryEventGroup:meta.entry.memoryEventGroup,memoryCountGroup:meta.entry.memoryCountGroup,memoryStream: meta.entry.memoryStream, memorySide: meta.entry.memorySide, memoryUnits: meta.entry.memoryUnits,
                 sourceKeys: meta.entry.sourceKeys || [buildNativeTimelineKey(meta.entry)],
                 knownByCharacterIds: meta.entry.knownByCharacterIds,
             });
@@ -1390,6 +1415,7 @@ export function prepareGroupShortTermContext(
         excludeGroupSessionId?: string;
         excludeOfflineSessionId?: string;
         includeNativeToolHistory?: boolean;
+        excludeEntryIds?:string[];
         timeAware?: boolean;
         promptTimestampOptions?: PromptTimestampOptions;
     },
@@ -1414,12 +1440,13 @@ export function prepareGroupShortTermContext(
         });
         timeline = filterTimelineByAllowedSources(timeline, allowed);
         for (const entry of timeline) {
+            if(options?.excludeEntryIds?.includes(entry.id))continue;
             if (entry.sourceApp === "chat" && entry.sourceDetail === "group" && entry.groupSessionId === options?.excludeGroupSessionId) {
                 continue;
             }
-            const key = buildNativeTimelineKey(entry);
+            const key = buildNativeTimelineKey(entry)+':'+memoryRawVersion(entry.content);
             const prior = timelineByKey.get(key);
-            timelineByKey.set(key, { ...entry, knownByCharacterIds: [...new Set([...(prior?.knownByCharacterIds || []), characterId])] });
+            timelineByKey.set(key, { ...entry, rawVersion:memoryEventVersion(entry), knownByCharacterIds: [...new Set([...(prior?.knownByCharacterIds || []), characterId])] });
         }
     }
 
@@ -1547,12 +1574,12 @@ export function prepareGroupShortTermContext(
         | { kind: "entry"; timestamp: string; tokens: number; entryId: string }
         | { kind: "history"; timestamp: string; tokens: number; msgIdx: number };
 
-    for (const block of raw) block.entries = block.entries.map(e => ({...e, content: fitContextText(e.content, budget > 0 ? Math.max(1,budget - 4) : 0)}));
+    for (const block of raw) block.entries = block.entries.map(e => ({...e, rawVersion: memoryEventVersion(e), content: fitContextText(e.content, budget > 0 ? Math.max(1,budget - 4) : 0)}));
     const pool: PoolItem[] = [];
     const entryMeta = new Map<string, NativeTimelineEntry>();
     for (const block of raw) {
         for (const entry of block.entries) {
-            const key = buildNativeTimelineKey(entry);
+            const key = buildNativeTimelineKey(entry)+':'+memoryRawVersion(entry.content);
             entryMeta.set(key, entry);
             pool.push({
                 kind: "entry",
@@ -1630,6 +1657,8 @@ export function prepareGroupShortTermContext(
                 ),
                 text: entry.content,
                 entryId: entry.id,
+                rawKey: timelineEntryKey(entry), rawVersion: memoryEventVersion(entry), daily: isAutomaticMemoryEvent(entry),
+                memoryEventGroup:entry.memoryEventGroup,memoryCountGroup:entry.memoryCountGroup,memoryStream: entry.memoryStream, memorySide: entry.memorySide, memoryUnits: entry.memoryUnits,
                 sourceKeys: entry.sourceKeys || [buildNativeTimelineKey(entry)],
                 knownByCharacterIds: entry.knownByCharacterIds,
             });
