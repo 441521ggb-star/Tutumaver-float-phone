@@ -1193,6 +1193,12 @@ async function buildCheckPhoneAppMessages(
   if (!character) throw new Error("角色不存在");
 
   const userIdentity = resolveUserIdentity(characterId, "checkphone");
+  // Browser history and its dedicated pages use the independent Browser books.
+  if (appId === "browser") {
+    const slot = resolveBinding(loadBindingConfig(), characterId, "checkphone_browser");
+    const books = loadWorldBooks();
+    worldBooks = (slot.worldBookIds || []).map(id => books.find(book => book.id === id)).filter((book): book is WorldBookConfig => !!book);
+  }
   const settings = loadCheckPhoneSettings();
   const memConfig = loadMemoryConfig();
   const { recentBlocks, wbActivationContext, unifiedRecentItems } = prepareShortTermContext(characterId, "checkphone", {
@@ -4745,8 +4751,7 @@ export async function generateCheckPhoneBrowser(
   debugParseError?: string;
   debugNormalizeError?: string;
 }> {
-  // The first-page browser history/bookmarks are regular Check Phone snapshots.
-  // The second-page specialty site alone uses the dedicated checkphone_browser binding.
+  // Browser history/bookmarks share the dedicated Browser world-book scope with specialty pages.
   const { apiConfig, preset, worldBooks, regexes } = resolveCheckPhoneConfigs(characterId);
   if (!apiConfig) return { payload: null, summary: "", error: "未找到可用的 API 配置", debugRawOutput: "", debugParseMode: "failed" };
 
@@ -8322,6 +8327,12 @@ export async function generateCheckPhoneAppBatch(
 ): Promise<{ items: CheckPhoneBatchItem[]; error?: string; debugRawOutput?: string }> {
   const appIds = uniqueAppIds(requestedAppIds).slice(0, 4);
   if (appIds.length === 0) return { items: [], error: "请至少选择一个应用" };
+  // Separate the two world-book audiences instead of sending a mixed prompt.
+  if (appIds.includes("browser") && appIds.length > 1) {
+    const groups = [appIds.filter(id => id !== "browser"), ["browser"] as CheckPhoneAppId[]];
+    const results = await Promise.all(groups.map(ids => generateCheckPhoneAppBatch(characterId, ids)));
+    return { items: results.flatMap(result => result.items), error: results.map(result => result.error).filter(Boolean).join("；") || undefined };
+  }
 
   const { apiConfig, preset, worldBooks, regexes } = resolveCheckPhoneConfigs(characterId);
   if (!apiConfig) return { items: [], error: "未找到可用的 API 配置" };
