@@ -206,6 +206,7 @@ async function resolveCalendarAssemblerInput(
 
   const memConfig = loadMemoryConfig();
   let coreMemories = "";
+  let memoryRecallEntries: import("./memory-types").MemoryEntry[] = [];
   let longTermMemories = "";
   let recentBlocks: import("./short-term-assembler").RecentBlock[] = [];
   let unifiedRecentItems: import("./short-term-assembler").UnifiedRecentItem[] = [];
@@ -221,7 +222,7 @@ async function resolveCalendarAssemblerInput(
       retrieveMemoriesForPrompt(ownerId, wbActivationContext, memConfig).catch(() => []),
     ]);
     coreMemories = formatCoreMemories(coreResults);
-    longTermMemories = formatLongTermMemories(longResults);
+    longTermMemories = formatLongTermMemories(longResults); memoryRecallEntries = longResults;
   }
 
   const scheduleSummary = options?.replaceRange
@@ -239,7 +240,7 @@ async function resolveCalendarAssemblerInput(
     appId: "calendar",
     scheduleSummary,
     coreMemories,
-    longTermMemories,
+    longTermMemories, memoryRecallEntries,
     worldBookActivationContext: wbActivationContext || undefined,
     recentBlocks,
     unifiedRecentItems,
