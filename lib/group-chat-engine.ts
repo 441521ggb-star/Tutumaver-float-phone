@@ -284,7 +284,8 @@ function scheduleGroupMemorySummarization(
 ): void {
     const lastMessage = history[history.length - 1];
     const userEventCount = lastMessage?.role === "user" ? 1 : 0;
-    const totalNewEvents = userEventCount + replyCount;
+    const totalNewEvents = userEventCount + (replyCount > 0 ? 1 : 0);
+    if (loadMemoryConfig().shortTermAllowedSources?.group_chat === false) return;
     if (totalNewEvents <= 0) return;
 
     const uniqueParticipantIds = [...new Set(participantIds)];
