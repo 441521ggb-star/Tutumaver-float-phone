@@ -61,9 +61,11 @@ export function sharedCommunicationRows<T extends Row>(owner:string,kind:Kind,ro
    if(kind!=="phone"){
     const previous=project(existing,owner) as CheckPhoneChatConversation|CheckPhoneMessageThread;
     const incoming=row as CheckPhoneChatConversation|CheckPhoneMessageThread;
-    const matches=incoming.messages.length>previous.messages.length && previous.messages.every((m,i)=>m.text===incoming.messages[i]?.text && m.direction===incoming.messages[i]?.direction && m.timeLabel===incoming.messages[i]?.timeLabel);
-    if(matches){
-     const extended=incoming.messages.map(m=>({...m,direction:owner===existing.owner?m.direction:invert(m.direction) as "incoming"|"outgoing"}));
+    const same=(a:typeof previous.messages[number],b:typeof previous.messages[number])=>a.text===b?.text&&a.direction===b?.direction&&a.timeLabel===b?.timeLabel;
+    const prefix=previous.messages.every((m,i)=>same(m,incoming.messages[i]));
+    const appended=prefix?incoming.messages.slice(previous.messages.length):incoming.messages.filter(m=>!previous.messages.some(old=>same(old,m)));
+    if(appended.length){
+     const extended=[...(existing.row as CheckPhoneChatConversation|CheckPhoneMessageThread).messages,...appended.map(m=>({...m,direction:owner===existing.owner?m.direction:invert(m.direction) as "incoming"|"outgoing"}))];
      existing.row={...existing.row,messages:extended,preview:incoming.preview,timeLabel:incoming.timeLabel} as Row;changed=true;
     }
    }
