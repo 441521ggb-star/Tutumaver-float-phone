@@ -303,12 +303,12 @@ export function TwitterApp({ onClose, onNotice: externalNotice }: Props) {
         if (!response) return next;
         const authorId = target.authorId.startsWith("user") ? `npc:${createTwitterId()}` : target.authorId;
         const accounts = authorId.startsWith("npc:") && !next.accounts[authorId] ? { ...next.accounts, [authorId]: { name: "路人", handle: "visitor", bio: "", visibility: "public" as const, avatarUrl: STRANGER_AVATAR } } : next.accounts;
-        const reply: TwitterPost = { id: createTwitterId(), authorId, replyToId: comment.id, original: response.original, translated: response.translated, createdAt: Date.now() };
+        const reply: TwitterPost = { id: createTwitterId(),memoryBatchId:comment.memoryBatchId||comment.id, authorId, replyToId: comment.id, original: response.original, translated: response.translated, createdAt: Date.now() };
         return { ...next, accounts, posts: [...next.posts, reply], notices: [{ id: createTwitterId(), kind: "reply", actorId: authorId, postId: comment.id, text: reply.original, createdAt: reply.createdAt }, ...next.notices] };
       });
     } catch { commit(current => ({ ...current, pendingReplies: current.pendingReplies.map(row => row.id === pending.id ? { ...row, attempts: row.attempts + 1 } : row) })); }
   };
-  const addComments = (current: TwitterState, parentId: string, entries: TwitterWorldComment[], createdAt: number): TwitterState => {
+  const addComments = (current: TwitterState, parentId: string, entries: TwitterWorldComment[], createdAt: number,memoryBatchId=createTwitterId()): TwitterState => {
     const accounts = { ...current.accounts };
     const replies = twitterThreadReplies(current.posts, parentId);
     const validTargets = new Set([parentId, ...replies.map(item => item.post.id)]);
@@ -320,7 +320,7 @@ export function TwitterApp({ onClose, onNotice: externalNotice }: Props) {
     const newPosts: TwitterPost[] = accepted.map((entry, index) => {
       const commenterId = `npc:${createTwitterId()}`;
       accounts[commenterId] = { name: entry.name || "路人", handle: accountHandle(entry.handle || entry.name), bio: "", visibility: "public", avatarUrl: STRANGER_AVATAR };
-      return { id: createTwitterId(), authorId: commenterId, original: entry.original, translated: entry.translated, replyToId: entry.replyToId && validTargets.has(entry.replyToId) ? entry.replyToId : parentId, createdAt: times[index] };
+      return { id: createTwitterId(),memoryBatchId, authorId: commenterId, original: entry.original, translated: entry.translated, replyToId: entry.replyToId && validTargets.has(entry.replyToId) ? entry.replyToId : parentId, createdAt: times[index] };
     });
     return { ...current, accounts, posts: [...current.posts.map(p => p.id === parentId ? { ...p, commentsGenerated: true, engagement: { ...(p.engagement || engagementFor(p.id)), comments: Math.max(p.engagement?.comments || 0, current.posts.filter(c => c.replyToId === parentId).length + newPosts.length) } } : p), ...newPosts] };
   };
@@ -383,9 +383,9 @@ export function TwitterApp({ onClose, onNotice: externalNotice }: Props) {
           const authorId = `npc:${createTwitterId()}`;
           next = { ...next, accounts: { ...next.accounts, [authorId]: { name: entry.name, handle: accountHandle(entry.handle || entry.name), bio: "", followers: Math.floor(stableFraction(id) * 600), visibility: "public", avatarUrl: STRANGER_AVATAR } } };
           const trend = current.trends.find(t => t.label === topicHint) || trends.find(t => t.label === entry.trend) || current.trends.find(t => t.label === entry.trend);
-          const post: TwitterPost = { id, authorId, refreshScope: scope, refreshBatch, original: entry.original, translated: entry.translated, imageDescription: entry.imageDescription || undefined, sensitive: entry.sensitive || undefined, trendId: targetCommunity ? undefined : trend?.id, communityId: targetCommunity?.id, createdAt: postTimes[index], engagement: engagementFor(id, next.accounts[authorId].followers, entry.comments.length), commentsGenerated: true };
+          const post: TwitterPost = { id,memoryBatchId:id, authorId, refreshScope: scope, refreshBatch, original: entry.original, translated: entry.translated, imageDescription: entry.imageDescription || undefined, sensitive: entry.sensitive || undefined, trendId: targetCommunity ? undefined : trend?.id, communityId: targetCommunity?.id, createdAt: postTimes[index], engagement: engagementFor(id, next.accounts[authorId].followers, entry.comments.length), commentsGenerated: true };
           next = { ...next, posts: [...next.posts, post] };
-          next = addComments(next, id, entry.comments, now);
+          next = addComments(next, id, entry.comments, now,id);
         });
         for (const extra of batch.followups ?? []) {
           if (next.posts.some(post => post.id === extra.postId && post.refreshScope === scope)) next = addComments(next, extra.postId, extra.comments, now);
@@ -510,7 +510,7 @@ export function TwitterApp({ onClose, onNotice: externalNotice }: Props) {
       catch(error) { onNotice?.(error instanceof Error ? error.message : "翻译失败"); return; }
       finally { setTranslationBusy(false); }
     }
-    commit(current => ({ ...current, posts: [...current.posts, { id, authorId, original, translated: original !== text ? text : undefined, media:composeMedia || undefined, imageRef: imageRefs[0] || imageRef || undefined, imageRefs: imageRefs.length ? imageRefs : undefined, imageDescription: textImageDescription || undefined, communityId: composeCommunityId || undefined, replyToId: kind === "reply" ? target || undefined : undefined, quotePostId: kind === "quote" ? target || undefined : undefined, replyPermission, location: locationDraft.trim() || undefined, poll: pollEnabled && pollOptions.filter(Boolean).length >= 2 ? { options: pollOptions.filter(Boolean), votes: pollOptions.filter(Boolean).map(() => 0) } : undefined, createdAt: Date.now(), engagement: kind === "reply" ? undefined : engagementFor(id, (authorId === "user" ? current.profile : current.accounts[authorId])?.followers), commentsGenerated: false }], pendingReplies: kind === "reply" && target ? [...current.pendingReplies, { id: createTwitterId(), commentId: id, targetPostId: target, createdAt: Date.now(), attempts: 0 }] : current.pendingReplies }));
+    commit(current => ({ ...current, posts: [...current.posts, { id,memoryBatchId:id, authorId, original, translated: original !== text ? text : undefined, media:composeMedia || undefined, imageRef: imageRefs[0] || imageRef || undefined, imageRefs: imageRefs.length ? imageRefs : undefined, imageDescription: textImageDescription || undefined, communityId: composeCommunityId || undefined, replyToId: kind === "reply" ? target || undefined : undefined, quotePostId: kind === "quote" ? target || undefined : undefined, replyPermission, location: locationDraft.trim() || undefined, poll: pollEnabled && pollOptions.filter(Boolean).length >= 2 ? { options: pollOptions.filter(Boolean), votes: pollOptions.filter(Boolean).map(() => 0) } : undefined, createdAt: Date.now(), engagement: kind === "reply" ? undefined : engagementFor(id, (authorId === "user" ? current.profile : current.accounts[authorId])?.followers), commentsGenerated: false }], pendingReplies: kind === "reply" && target ? [...current.pendingReplies, { id: createTwitterId(), commentId: id, targetPostId: target, createdAt: Date.now(), attempts: 0 }] : current.pendingReplies }));
     if(composeMedia)markMediaSent(id);setComposeMedia(null);
     setDraft(""); setImageRef(""); setImageRefs([]); setTextImageDescription(""); setPollEnabled(false); setPollOptions(["", ""]); setLocationDraft(""); setCompose(false); setComposeTarget(null); setComposeCommunityId(null);
     if (kind !== "reply") { setTab("home"); setFeedMode("forYou"); }
@@ -521,7 +521,7 @@ export function TwitterApp({ onClose, onNotice: externalNotice }: Props) {
     if ((!text&&!replyImages.length&&!replyMedia&&!replyTextImage) || !threadId) return;
     const targetId = commentTargetId && stateRef.current.posts.some(p => p.id === commentTargetId) ? commentTargetId : threadId;
     const commentId = createTwitterId();
-    commit(current => ({ ...current, posts: [...current.posts, { id: commentId, authorId: activeAccount, original: text, media:replyMedia || undefined, imageDescription:replyTextImage||undefined, imageRef:replyImages[0],imageRefs:replyImages.length?replyImages:undefined, replyToId: targetId, createdAt: Date.now() }], pendingReplies: [...current.pendingReplies, { id: createTwitterId(), commentId, targetPostId: targetId, createdAt: Date.now(), attempts: 0 }] }));
+    commit(current => ({ ...current, posts: [...current.posts, { id: commentId,memoryBatchId:commentId, authorId: activeAccount, original: text, media:replyMedia || undefined, imageDescription:replyTextImage||undefined, imageRef:replyImages[0],imageRefs:replyImages.length?replyImages:undefined, replyToId: targetId, createdAt: Date.now() }], pendingReplies: [...current.pendingReplies, { id: createTwitterId(), commentId, targetPostId: targetId, createdAt: Date.now(), attempts: 0 }] }));
     if(replyMedia)markMediaSent(commentId);setReplyMedia(null);setReplyTextImage("");
     setReplyDraft(""); setReplyImages([]);setCommentTargetId(null);
   };
@@ -626,7 +626,7 @@ export function TwitterApp({ onClose, onNotice: externalNotice }: Props) {
             }
           }
         }
-        const created: TwitterPost = { id, authorId: actorId, original: lines[0].original, translated: lines[0].translated, imageRef: photoRef, imageDescription: photoCard, photoLibraryId, photoStoryContext, communityId: kind === "post" ? communityId || undefined : thread?.communityId, replyToId: kind === "reply" ? commentTargetId || threadId || undefined : kind === "post" && actionType === "reply" ? actionTarget?.id : undefined, repostOfId: kind === "post" && actionType === "repost" ? actionTarget?.id : undefined, quotePostId: kind === "post" && actionType === "quote" ? actionTarget?.id : undefined, createdAt: now, engagement: kind === "post" && actionType !== "reply" && actionType !== "repost" ? engagementFor(id, (snapshot.accounts[actorId] || snapshot.characterProfiles[actorId])?.followers, lines.comments?.length || 0) : undefined, commentsGenerated: kind === "post" && actionType === "post" };
+        const created: TwitterPost = { id,memoryBatchId:id, authorId: actorId, original: lines[0].original, translated: lines[0].translated, imageRef: photoRef, imageDescription: photoCard, photoLibraryId, photoStoryContext, communityId: kind === "post" ? communityId || undefined : thread?.communityId, replyToId: kind === "reply" ? commentTargetId || threadId || undefined : kind === "post" && actionType === "reply" ? actionTarget?.id : undefined, repostOfId: kind === "post" && actionType === "repost" ? actionTarget?.id : undefined, quotePostId: kind === "post" && actionType === "quote" ? actionTarget?.id : undefined, createdAt: now, engagement: kind === "post" && actionType !== "reply" && actionType !== "repost" ? engagementFor(id, (snapshot.accounts[actorId] || snapshot.characterProfiles[actorId])?.followers, lines.comments?.length || 0) : undefined, commentsGenerated: kind === "post" && actionType === "post" };
         const protectedPost = snapshot.accounts[actorId]?.visibility === "protected" || snapshot.characterProfiles[actorId]?.visibility === "protected";
         let initialComments = lines.comments || [];
         if (kind === "post" && actionType !== "reply" && actionType !== "repost" && !protectedPost && initialComments.length < 5) {

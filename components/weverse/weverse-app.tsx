@@ -110,8 +110,6 @@ import {
   deleteWeverseProjectionEventForComment,
   deleteWeverseProjectionEventsForPost,
 } from "@/lib/weverse-memory";
-import { incrementEventCounter } from "@/lib/memory-storage";
-import { maybeRunSummarization } from "@/lib/memory-summarizer";
 import { getChatImageFromIndexedDB, saveChatImageToIndexedDB } from "@/lib/chat-asset-storage";
 import { appendPhotoRecords, createPhotoId, loadPhotoLibrary, PHOTO_LIBRARY_UPDATED_EVENT } from "@/lib/photo-library-storage";
 import type { PhotoRecord } from "@/lib/photo-library-types";
@@ -1322,10 +1320,6 @@ ${error instanceof Error ? error.message : "请重试"}`);
     addWeversePost(artistPost);
     if (!options?.historical) pushNotification({ kind: "artistPost", communityId: community.id, title: `${member.displayName} 发布了新帖`, body: artistPost.originalBody || artistPost.body, avatarUrl: member.avatarUrl, targetType: "post", targetId: artistPost.id, characterId, createdAt: artistPost.createdAt });
     if (!options?.historical) recordWeverseArtistPostEvent({ characterId, characterName: member.displayName, communityName: community.name, postId: artistPost.id, body: artistPost.body, originalBody: artistPost.originalBody, hasPhoto: Boolean(artistPost.imageUrl), timestamp: new Date(artistPost.createdAt).toISOString() });
-    if (!options?.historical) {
-      incrementEventCounter(characterId);
-      maybeRunSummarization(characterId, member.displayName).catch(() => undefined);
-    }
     return artistPost;
   };
 
@@ -1449,7 +1443,7 @@ ${error instanceof Error ? error.message : "请重试"}`);
     return [] as WeverseComment[];
   };
 
-  const maybeAddArtistReply = async (community: WeverseCommunity, post: WeversePost, preferredComments?: WeverseComment[], options?: { createdAt?: number; historical?: boolean }) => {
+  const maybeAddArtistReply = async (community: WeverseCommunity, post: WeversePost, preferredComments?: WeverseComment[], options?: { createdAt?: number; historical?: boolean;memoryBatchId?:string }) => {
     if (isPersonalWeverseCommunity(community)) return;
     const latestPost = loadWeverseState().posts.find((item) => item.id === post.id) || post;
     const candidates = (preferredComments?.length ? preferredComments : latestPost.comments)
@@ -1487,15 +1481,12 @@ ${error instanceof Error ? error.message : "请重试"}`);
       communityName: community.name,
       postId: post.id,
       commentId: artistComment.id,
+      memoryBatchId:options?.memoryBatchId,
       targetName: targetAuthor.name,
       targetBody: target.originalBody || target.body,
       replyBody: artistComment.originalBody || artistComment.body,
       timestamp: new Date(artistComment.createdAt).toISOString(),
     });
-    if (!options?.historical) {
-      incrementEventCounter(artistId);
-      maybeRunSummarization(artistId, member.displayName).catch(() => undefined);
-    }
     return true;
   };
 
@@ -1537,11 +1528,12 @@ ${error instanceof Error ? error.message : "请重试"}`);
       const comments = await addFanPosts(community, artistPost, true, {generated:generated.fanBatch});
       const reply = generated.artistReply;
       const parent = reply && comments[reply.commentIndex];
-      if (reply && parent) addWeverseComments(artistPost.id,[{
+      if(reply&&parent){const comment:WeverseComment={
         id:createWeverseId("wvs_artist_reply"),authorType:"artist",authorId:characterId,
-        body:reply.translated,originalBody:reply.original !== reply.translated ? reply.original : undefined,
+        body:reply.translated,originalBody:reply.original!==reply.translated?reply.original:undefined,
         parentId:parent.id,createdAt:Math.max(Date.now(),parent.createdAt+1),
-      }]);
+      };addWeverseComments(artistPost.id,[comment]);const member=resolveMember(community,characterId),author=resolveCommentAuthor(parent,artistPost);
+      recordWeverseArtistReplyEvent({characterId,characterName:member.displayName,communityName:community.name,postId:artistPost.id,commentId:comment.id,memoryBatchId:artistPost.id,targetName:author.name,targetBody:parent.originalBody||parent.body,replyBody:comment.originalBody||comment.body,timestamp:new Date(comment.createdAt).toISOString()});}
       for (const followup of generated.followups ?? []) {
         const post = loadWeverseState().posts.find(item => item.id === followup.postId && item.communityId === community.id);
         if (post) await addFanPosts(community, post, false, {generated:{posts:[],comments:followup.comments}});
@@ -1589,7 +1581,7 @@ ${error instanceof Error ? error.message : "请重试"}`);
       const artistPost = await generateArtistForCommunity(community);
       if (artistPost) {
         const fanComments = await addFanPosts(community, artistPost, false);
-        await maybeAddArtistReply(community, artistPost, fanComments);
+        await maybeAddArtistReply(community, artistPost, fanComments,{memoryBatchId:artistPost.id});
       }
       setState(loadWeverseState());
       setCommunityTab("feed");

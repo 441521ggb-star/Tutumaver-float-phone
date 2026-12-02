@@ -31,8 +31,6 @@ import {
 import { getChatImageFromIndexedDB, saveChatImageToIndexedDB } from "@/lib/chat-asset-storage";
 import { loadCharacters } from "@/lib/character-storage";
 import type { Character } from "@/lib/character-types";
-import { incrementEventCounter } from "@/lib/memory-storage";
-import { maybeRunSummarization } from "@/lib/memory-summarizer";
 import { resolveUserIdentity } from "@/lib/settings-storage";
 import { Toggle } from "@/components/ui/form";
 import { CheckPhoneBilingualText } from "@/components/checkphone/checkphone-bilingual-text";
@@ -1159,17 +1157,13 @@ export function XiaohongshuApp({ onClose, onNotice: externalNotice, visible = tr
     }
   }
 
-  function touchCharacterMemory(character: Character) {
-    incrementEventCounter(character.id);
-    maybeRunSummarization(character.id, character.name)
-      .catch(err => console.warn("[Xiaohongshu] Summarization check failed:", err));
-  }
 
   function recordCharacterThreadCommentEvents(
     character: Character,
     sourceNote: XiaohongshuNote,
     appliedNote: XiaohongshuNote,
     threadComments: XiaohongshuComment[],
+    memoryBatchId?:string,
   ) {
     threadComments
       .filter(comment =>
@@ -1188,6 +1182,7 @@ export function XiaohongshuApp({ onClose, onNotice: externalNotice, visible = tr
           note: sourceNote,
           comment,
           targetComment,
+          memoryBatchId,
         });
       });
   }
@@ -1441,8 +1436,8 @@ export function XiaohongshuApp({ onClose, onNotice: externalNotice, visible = tr
             liked: parsed.liked,
             saved: parsed.saved,
           });
-          recordCharacterThreadCommentEvents(character, note, result.note, result.threadComments);
-          touchCharacterMemory(character);
+          recordCharacterThreadCommentEvents(character, note, result.note, result.threadComments,result.mainComment.id);
+
         }
         return nextNote;
       });
@@ -1453,8 +1448,8 @@ export function XiaohongshuApp({ onClose, onNotice: externalNotice, visible = tr
           characterName: character.name,
           note: characterPost,
         });
-        recordCharacterThreadCommentEvents(character, characterPost, characterPost, characterPost.comments);
-        touchCharacterMemory(character);
+        recordCharacterThreadCommentEvents(character, characterPost, characterPost, characterPost.comments,characterPost.id);
+
       }
       current = saveXiaohongshuState({
         ...current,
@@ -1698,8 +1693,8 @@ export function XiaohongshuApp({ onClose, onNotice: externalNotice, visible = tr
             liked: reaction.liked,
             saved: reaction.saved,
           });
-          recordCharacterThreadCommentEvents(character, latestNote, applied.note, applied.threadComments);
-          touchCharacterMemory(character);
+          recordCharacterThreadCommentEvents(character, latestNote, applied.note, applied.threadComments,addedComment.id);
+
         }
         if (reaction.followedAuthor) {
           const followerResult = addFollowersToState(nextAfterCharacter, [makeCharacterAccount(character)], latestNote);
@@ -1710,7 +1705,7 @@ export function XiaohongshuApp({ onClose, onNotice: externalNotice, visible = tr
               characterName: character.name,
               userDisplayName: latestNote.authorName,
             });
-            touchCharacterMemory(character);
+
           }
         }
         current = saveXiaohongshuState(nextAfterCharacter);
@@ -1866,7 +1861,7 @@ export function XiaohongshuApp({ onClose, onNotice: externalNotice, visible = tr
         const latest=loadXiaohongshuState(),current=latest.notes.find(n=>n.id===noteId);if(!current)continue;
         const applied=mention?applyCharacterMentionReply(current,character,reaction,last.id):applyCharacterCommentReply(current,character,{...reaction,liked:"liked" in reaction&&reaction.liked===true,saved:"saved" in reaction&&reaction.saved===true,followedAuthor:"followedAuthor" in reaction&&reaction.followedAuthor===true},last.id);
         const added=findAddedCharacterComment(current,applied.note,character);
-        if(added){recordXiaohongshuReplyEvent({characterId:character.id,characterName:character.name,note:current,comment:added,targetComment:last});recordCharacterThreadCommentEvents(character,current,applied.note,applied.threadComments);touchCharacterMemory(character);}
+        if(added){recordXiaohongshuReplyEvent({characterId:character.id,characterName:character.name,note:current,comment:added,targetComment:last});recordCharacterThreadCommentEvents(character,current,applied.note,applied.threadComments,added.id);}
         const groupIds=new Set(group.map(c=>c.id));
         const updated={...applied.note,comments:applied.note.comments.map(c=>{if(!groupIds.has(c.id))return c;const rest=(c.pendingCharacterIds||[]).filter(id=>id!==characterId);return {...c,pendingCharacterIds:rest,pendingReply:rest.length>0||c.npcReplyPending===true};})};
         setState(saveXiaohongshuState({...latest,notes:latest.notes.map(n=>n.id===noteId?updated:n),notifications:[...applied.notifications,...latest.notifications]}));
