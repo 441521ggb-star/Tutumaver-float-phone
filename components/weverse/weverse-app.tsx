@@ -1,6 +1,7 @@
 "use client";
+import { isSupportingCharacter } from "@/lib/character-types";
 import {TextImage} from '@/components/media/text-image';
-import { shareWeverseReplayToChat } from "@/lib/weverse-replay-share";
+
 
 import { useAppBack } from "@/lib/back-navigation";
 import { AppNotificationSetting } from "@/components/social/app-notifications";
@@ -15,6 +16,7 @@ import { resolveAuxiliaryApiConfig } from "@/lib/settings-storage";
 import { Toggle } from "@/components/ui/form";
 import { syncLiveWorldEvent, summarizeWeverseLive } from "@/lib/live-world-sync";
 import { LIVE_CHINESE_PROXY_RULE } from "@/lib/live-chinese-proxy";
+import { shareWeverseReplayToChat } from "@/lib/weverse-replay-share";
 import { recordWeverseReplaySummary } from "@/lib/weverse-memory";
 import { initialWvsViewers, nextWvsViewers } from "@/lib/weverse-live-metrics";
 import { unlockedScheduleContent } from "@/lib/schedule-public-content";
@@ -896,7 +898,7 @@ export function WeverseApp({ visible=true, onClose, onNotice: externalNotice }: 
     onNotice?.("日程已删除");
   };
 
-  
+
 
   const scheduleLiveSegments = (
     defaultCharacterId: string,
@@ -2773,7 +2775,7 @@ ${error instanceof Error ? error.message : "请重试"}`);
               <div className={styles.scheduleSyncToggle}>
                 <span><b>中文代输入</b><small>中文台词和留言按直播当前语言理解</small></span>
                 <Toggle checked={communityEditor.chineseProxyInput !== false} onChange={checked => setCommunityEditor({ ...communityEditor, chineseProxyInput: checked })} />
-              </div><p className={styles.editorHint}>同一个角色可以同时加入多个 Community；底层仍是同一个角色、同一套记忆和相册。</p><div className={styles.memberPicker}><button type="button" className={`${styles.memberPickCard} ${communityEditor.userCommunity ? styles.memberPickActive : ""}`} onClick={()=>setCommunityEditor({...communityEditor,userCommunity:!communityEditor.userCommunity})}><Avatar text={artistName} imageUrl={artistAvatar} tone="soft" className={styles.memberPickAvatar}/><span className={styles.memberPickName}>{artistName}</span><span className="wvs-self-badge">我</span><i>{communityEditor.userCommunity?"✓":"+"}</i></button>{characters.map((char) => { const checked = communityEditor.selectedCharacterIds.includes(char.id); return <button type="button" key={char.id} className={`${styles.memberPickCard} ${checked ? styles.memberPickActive : ""}`} onClick={() => setCommunityEditor({ ...communityEditor, selectedCharacterIds: checked ? communityEditor.selectedCharacterIds.filter((id) => id !== char.id) : [...communityEditor.selectedCharacterIds, char.id] })}><Avatar text={char.name} imageUrl={char.avatar} tone="soft" className={styles.memberPickAvatar} /><span className={styles.memberPickName}>{char.name}</span><i>{checked ? "✓" : "+"}</i></button>; })}</div>{!characters.length ? <div className={styles.emptyMini}>当前还没有角色，请先在「角色」App 建立角色。</div> : null}</div>{communityEditor.id ? <div className={styles.editorSection}><h3>危险操作</h3><button type="button" className={styles.dangerButton} onClick={() => { const community = communityMap.get(communityEditor.id!); if (community) removeCommunity(community); }}><Trash2 size={16} /> 删除 Community</button></div> : null}</div></div> : null}
+              </div><p className={styles.editorHint}>同一个角色可以同时加入多个 Community；底层仍是同一个角色、同一套记忆和相册。</p><div className={styles.memberPicker}><button type="button" className={`${styles.memberPickCard} ${communityEditor.userCommunity ? styles.memberPickActive : ""}`} onClick={()=>setCommunityEditor({...communityEditor,userCommunity:!communityEditor.userCommunity})}><Avatar text={artistName} imageUrl={artistAvatar} tone="soft" className={styles.memberPickAvatar}/><span className={styles.memberPickName}>{artistName}</span><span className="wvs-self-badge">我</span><i>{communityEditor.userCommunity?"✓":"+"}</i></button>{characters.filter(c=>!isSupportingCharacter(c)).map((char) => { const checked = communityEditor.selectedCharacterIds.includes(char.id); return <button type="button" key={char.id} className={`${styles.memberPickCard} ${checked ? styles.memberPickActive : ""}`} onClick={() => setCommunityEditor({ ...communityEditor, selectedCharacterIds: checked ? communityEditor.selectedCharacterIds.filter((id) => id !== char.id) : [...communityEditor.selectedCharacterIds, char.id] })}><Avatar text={char.name} imageUrl={char.avatar} tone="soft" className={styles.memberPickAvatar} /><span className={styles.memberPickName}>{char.name}</span><i>{checked ? "✓" : "+"}</i></button>; })}</div>{characters.some(isSupportingCharacter)&&<details><summary className={styles.npcFoldTitle}>NPC（配角）</summary><div className={styles.memberPicker}>{characters.filter(isSupportingCharacter).map((char) => { const checked = communityEditor.selectedCharacterIds.includes(char.id); return <button type="button" key={char.id} className={`${styles.memberPickCard} ${checked ? styles.memberPickActive : ""}`} onClick={() => setCommunityEditor({ ...communityEditor, selectedCharacterIds: checked ? communityEditor.selectedCharacterIds.filter((id) => id !== char.id) : [...communityEditor.selectedCharacterIds, char.id] })}><Avatar text={char.name} imageUrl={char.avatar} tone="soft" className={styles.memberPickAvatar} /><span className={styles.memberPickName}>{char.name}</span><i>{checked ? "✓" : "+"}</i></button>; })}</div></details>}{!characters.length ? <div className={styles.emptyMini}>当前还没有角色，请先在「角色」App 建立角色。</div> : null}</div>{communityEditor.id ? <div className={styles.editorSection}><h3>危险操作</h3><button type="button" className={styles.dangerButton} onClick={() => { const community = communityMap.get(communityEditor.id!); if (community) removeCommunity(community); }}><Trash2 size={16} /> 删除 Community</button></div> : null}</div></div> : null}
 
       {memberEditor ? <div className={styles.sheetMask} onMouseDown={(event) => { if (event.currentTarget === event.target) setMemberEditor(null); }}>
         <section className={styles.sheet} role="dialog" aria-modal="true" aria-label="成员 Weverse 资料" onKeyDown={e=>{if(e.key==="Escape")setMemberEditor(null);}}>
