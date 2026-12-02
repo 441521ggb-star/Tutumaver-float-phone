@@ -39,6 +39,7 @@ export type MemoryConfig = {
         diary?: boolean;
         xiaohongshu?: boolean;
         weverse?: boolean;
+        netflix?: boolean;
         interview_magazine?: boolean;
         cocreate?: boolean;
         game?: boolean;
