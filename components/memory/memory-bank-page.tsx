@@ -95,6 +95,7 @@ const MEMORY_SOURCE_OPTIONS: Array<{ key: MemorySourceKey; label: string }> = [
     { key: "diary", label: "手记便签" },
     { key: "xiaohongshu", label: "小红书" },
     { key: "weverse", label: "Weverse" },
+    { key: "netflix", label: "Netflix 观影回传" },
     { key: "interview_magazine", label: "在场访谈" },
     { key: "game", label: "内置小游戏" },
     { key: "story", label: "剧情" },
@@ -355,7 +356,7 @@ export function MemoryBankPage({
     useEffect(() => {
         if(view !== "detail" || !selectedCharId)return;
         const refresh=()=>{void loadDetailData(selectedCharId);};
-        const names = ["worldline-updated", "memory-sources-updated", "weverse-updated"];
+        const names = ["worldline-updated", "memory-sources-updated", "weverse-updated", "netflix-updated"];
         names.forEach(name => window.addEventListener(name, refresh));
         return () => names.forEach(name => window.removeEventListener(name, refresh));
     },[view,selectedCharId,loadDetailData]);
