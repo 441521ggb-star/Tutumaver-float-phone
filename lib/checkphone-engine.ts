@@ -1,7 +1,7 @@
 import { createBuiltinPreset } from "./builtin-preset";
 import {projectReconciliations} from './phone-reconcile';
 import {projectPlayChats} from "./checkphone-play";
-import { sharedCommunicationsPrompt, sharedCommunicationRows, isUserCommunicationName } from "./checkphone-communications";
+import { sharedCommunicationsPrompt, sharedCommunicationRows, isUserCommunicationName, allowedCheckPhoneContact } from "./checkphone-communications";
 import { mergeNativePhoneIntoCheckPhone } from "./phone-checkphone";
 import { loadChatContacts } from "./chat-storage";
 import { loadPhoneManifest } from "./checkphone-storage";
@@ -1174,7 +1174,7 @@ function mergeChatPayload(
       [],
       (supplemental?.contacts ?? []).filter((item) => {
         const name = normalizeEntityName(item.name);
-        return !!name && !blockedNpcOnlyNames.has(name);
+        return !!name && !blockedNpcOnlyNames.has(name) && allowedCheckPhoneContact(characterId,item.name);
       }),
       (item) => normalizeEntityName(item.name) || item.id,
     ).slice(0, 12),
@@ -1250,7 +1250,7 @@ async function buildCheckPhoneAppMessages(
     });
   }
   if (batchAppIds.some(id => ["chat", "messages", "phone"].includes(id))) messages.push({role:"system",content:
-    "通信约束：不得生成任何与用户的虚构私聊、短信、电话、语音留言；涉及用户的记录由系统从真实数据源投射，不需要生成。可以在其他角色的谈话中提到用户，但不得把用户写成参与通信的人。正式角色间通信仅限世界关系中存在关系的角色。共享通信记录是已经发生的唯一事实：不得改写既有消息、时间、通话方向与时长；已有会话如果继续聊天，必须保留原消息作为前缀再追加新消息。\n" + sharedCommunicationsPrompt(characterId)
+    "通信约束：不得生成任何与用户的虚构私聊、短信、电话、语音留言；涉及用户的记录由系统从真实数据源投射，不需要生成。可以在其他角色的谈话中提到用户，但不得把用户写成参与通信的人。正式角色间新增私人通信仅限已确认互为Chat好友的角色；未加好友不得生成其联系人、短信、电话或私人Chat。共享通信记录是已经发生的唯一事实：不得改写既有消息、时间、通话方向与时长；已有会话如果继续聊天，只输出新追加消息，不重复输出旧消息；没有新交流就省略该会话。\n" + sharedCommunicationsPrompt(characterId)
   });
   return messages;
 }
