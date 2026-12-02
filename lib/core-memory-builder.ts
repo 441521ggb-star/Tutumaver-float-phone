@@ -128,6 +128,7 @@ export async function runCoreMemoryPipeline(
         updatedAt: now,
         metadata: {
             summarizedLongTermEntries: entries.length,
+            sourceLongTermIds: entries.map(entry => entry.id),
             timeSpan: `${earliest} ~ ${latest}`,
             sourceSessionIds,
         },
