@@ -1,3 +1,4 @@
+import { loadNetflixProjectionEntries, netflixPausedContext } from './netflix-storage';
 import {dialogueUnits,type RawDialogueRow,type RawMemoryProjection} from './raw-memory-dialogue';
 import { chatMemoryRawVersion, memoryRawVersion, memoryEventVersion, timelineEntryKey, isAutomaticMemoryEvent } from "./memory-classification";
 import { chatGiftSourceLabel } from "./chat-gift-label";
@@ -93,8 +94,8 @@ export type NativeTimelineEntry = {
     dialogue?: RawDialogueRow;
     dialogueRows?: RawDialogueRow[];
     id: string;
-    sourceApp: "chat" | "sms" | "moments" | "story" | "vn" | "map" | "game" | "diary" | "xiaohongshu" | "weverse" | "twitter" | "interview_magazine" | "cocreate" | "checkphone" | "custom_app" | "worldline" | "phone";
-    sourceDetail?: "direct" | "sms" | "group" | "system" | "story" | "chat_offline" | "game" | "diary_entry" | "notewall" | "xiaohongshu" | "weverse" | "twitter" | "black_market_theater" | "interview_issue" | "interview_shared_issue" | "cocreate_project" | "checkphone" | "custom_app_event" | "worldline_event" | "worldline_shared_event" | "phone_call"; // chat sub-type: 1:1 vs group chat vs system note
+    sourceApp: "netflix" | "chat" | "sms" | "moments" | "story" | "vn" | "map" | "game" | "diary" | "xiaohongshu" | "weverse" | "twitter" | "interview_magazine" | "cocreate" | "checkphone" | "custom_app" | "worldline" | "phone";
+    sourceDetail?: "netflix" | "direct" | "sms" | "group" | "system" | "story" | "chat_offline" | "game" | "diary_entry" | "notewall" | "xiaohongshu" | "weverse" | "twitter" | "black_market_theater" | "interview_issue" | "interview_shared_issue" | "cocreate_project" | "checkphone" | "custom_app_event" | "worldline_event" | "worldline_shared_event" | "phone_call"; // chat sub-type: 1:1 vs group chat vs system note
     authorType?: "user" | "character" | "npc"; // who authored this entry
     postAuthorType?: "user" | "character"; // for moments: who owns the parent post
     sessionId?: string;
@@ -784,6 +785,10 @@ export function loadNativeTimeline(
     }
 
     // ── Weverse projections ──
+    for (const item of loadNetflixProjectionEntries(characterId, options?.afterTimestamp)) {
+        entries.push({ ...item, sourceApp: "netflix", sourceDetail: "netflix", authorType: "character" });
+    }
+
     const weverseEntries = loadWeverseProjectionEntries(characterId, {
         afterTimestamp: options?.afterTimestamp,
     });
@@ -979,7 +984,7 @@ export function loadNativeTimeline(
 }
 
 // Fixed order — lower = further from LLM output (appears higher in prompt)
-const FEATURE_ORDER: Record<string, number> = { map: 0, game: 0.5, moments: 1, xiaohongshu: 1.5, weverse: 1.6, twitter: 1.65, checkphone: 1.7, story: 2, vn: 2, theater: 2.2, interview: 2.35, cocreate: 2.4, diary_entry: 2.45, notewall: 2.5, custom_app: 2.6, worldline: 2.7, phone: 2.8, group_chat: 3, sms: 3.7, chat: 4 };
+const FEATURE_ORDER: Record<string, number> = { map: 0, game: 0.5, moments: 1, xiaohongshu: 1.5, weverse: 1.6, netflix: 1.605, twitter: 1.65, checkphone: 1.7, story: 2, vn: 2, theater: 2.2, interview: 2.35, cocreate: 2.4, diary_entry: 2.45, notewall: 2.5, custom_app: 2.6, worldline: 2.7, phone: 2.8, group_chat: 3, sms: 3.7, chat: 4 };
 // Map appId → XML tag name for the "current feature" wrapper
 const FEATURE_TAG: Record<string, string> = {
     chat: "recent_chat",
@@ -993,6 +998,7 @@ const FEATURE_TAG: Record<string, string> = {
     diary: "recent_notewall",
     xiaohongshu: "recent_xiaohongshu",
     weverse: "recent_weverse",
+    netflix: "recent_netflix",
     twitter: "recent_twitter",
     checkphone: "recent_checkphone",
     interview_magazine: "recent_interview",
@@ -1149,6 +1155,8 @@ export function prepareShortTermContext(
     });
 
     const memConfig = loadMemoryConfig();
+    const paused=appId!=='netflix'?netflixPausedContext(characterId):null;
+    if(paused?.id)timeline.push({...paused,sourceApp:'netflix',sourceDetail:'netflix',transient:true});
     timeline = filterTimelineByAllowedSources(timeline, memConfig.shortTermAllowedSources);
     if (options?.beforeTimestamp) timeline = timeline.filter(entry => (entry.recordedAt || entry.timestamp) <= options.beforeTimestamp!);
 
@@ -1160,7 +1168,7 @@ export function prepareShortTermContext(
     const suppliedIds = new Set([...history.map(m => m.id), ...(options?.excludeEntryIds || [])]);
     timeline = timeline.filter(e => !suppliedIds.has(e.id));
     const characterName = loadCharacters().find(c => c.id === characterId)?.name ?? "角色";
-    const wrapsCurrentHistory = appId === "chat" || appId === "sms" || appId === "group_chat" || appId === "story" || appId === "vn" || appId === "adventure";
+    const wrapsCurrentHistory = appId === "netflix" || appId === "chat" || appId === "sms" || appId === "group_chat" || appId === "story" || appId === "vn" || appId === "adventure";
     const skipDirectChatEntries = appId === "chat" && history.length > 0 && !options?.includeDirectChatEntries;
 
     // ── Collect non-history entries per block ──
@@ -1219,6 +1227,8 @@ export function prepareShortTermContext(
         raw.push({ tag: "recent_xiaohongshu", order: FEATURE_ORDER.xiaohongshu, entries: xiaohongshuEntries });
     }
 
+    const netflixTimelineEntries = timeline.filter(e => e.sourceApp === "netflix");
+    if (netflixTimelineEntries.length) raw.push({ tag: "recent_netflix", order: FEATURE_ORDER.netflix, entries: netflixTimelineEntries });
     const weverseTimelineEntries = timeline.filter(e => e.sourceApp === "weverse");
     if (weverseTimelineEntries.length > 0) {
         raw.push({ tag: "recent_weverse", order: FEATURE_ORDER.weverse, entries: weverseTimelineEntries });
@@ -1444,6 +1454,7 @@ export function prepareGroupShortTermContext(
             timeAware,
             promptTimestampOptions: options?.promptTimestampOptions,
         });
+        const paused=netflixPausedContext(characterId);if(paused?.id)timeline.push({...paused,sourceApp:'netflix',sourceDetail:'netflix',transient:true});
         timeline = filterTimelineByAllowedSources(timeline, allowed);
         for (const entry of timeline) {
             if(options?.excludeEntryIds?.includes(entry.id))continue;
@@ -1515,6 +1526,8 @@ export function prepareGroupShortTermContext(
         raw.push({ tag: "recent_xiaohongshu", order: FEATURE_ORDER.xiaohongshu, entries: xiaohongshuEntries });
     }
 
+    const netflixTimelineEntries = timeline.filter(e => e.sourceApp === "netflix");
+    if (netflixTimelineEntries.length) raw.push({ tag: "recent_netflix", order: FEATURE_ORDER.netflix, entries: netflixTimelineEntries });
     const weverseTimelineEntries = timeline.filter(e => e.sourceApp === "weverse");
     if (weverseTimelineEntries.length > 0) {
         raw.push({ tag: "recent_weverse", order: FEATURE_ORDER.weverse, entries: weverseTimelineEntries });
@@ -1648,6 +1661,7 @@ export function prepareGroupShortTermContext(
                             entry.sourceApp === "game" ? "recent_game" :
                                 entry.sourceApp === "xiaohongshu" ? "recent_xiaohongshu" :
                                     entry.sourceApp === "weverse" ? "recent_weverse" :
+                                    entry.sourceApp === "netflix" ? "recent_netflix" :
                                     entry.sourceApp === "twitter" ? "recent_twitter" :
                                     entry.sourceApp === "checkphone" ? "recent_checkphone" :
                                         entry.sourceApp === "sms" ? "recent_sms" :
