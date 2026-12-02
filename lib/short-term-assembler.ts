@@ -615,6 +615,8 @@ export function loadNativeTimeline(
 
         entries.push({
             id: post.id,
+            memoryEventGroup: `moments:${post.id}`,
+            memoryUnits:Math.max(1,(post.memoryCountedBatches?.[characterId]||[]).length+(post.memoryCountedBy?.includes(characterId)&&!post.memoryCountedBatches?.[characterId]?.includes('initial')?1:0)),
             sourceApp: "moments",
             authorType: postAuthorType,
             postAuthorType,
