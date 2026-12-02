@@ -916,7 +916,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
     // 仅在完全未选择预设时保持注入兜底。
     const historyInjectionEnabled = !preset
         || (historyMarkerPrompt ? isPromptEnabled(historyMarkerPrompt, preset.prompt_order) : false);
-    const useChronologicalShortTerm = Boolean(input.unifiedRecentItems && input.unifiedRecentItems.length > 0);
+    const useChronologicalShortTerm = hasRawTimeline;
 
     if (!historyInjectionEnabled) {
         // 历史注入被关闭：不输出 <shortTermMemory>、近期动态与聊天记录
@@ -1181,7 +1181,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
     if (finalPayload.length) finalPayload[0]._debugMeta = { ...finalPayload[0]._debugMeta,
         memoryContext: { enabled: historyInjectionEnabled,
             events: historyInjectionEnabled ? (input.unifiedRecentItems || []).flatMap(item => item.kind === "event" ? [{id: item.entryId, source: item.sourceApp, keys: item.sourceKeys, knownBy: item.knownByCharacterIds}] : []) : [],
-            historyIds: historyInjectionEnabled ? history.map(m => m.id) : [] } };
+            historyIds: historyInjectionEnabled ? (hasRawTimeline ? (input.unifiedRecentItems || []).flatMap(i => i.kind === 'history' && history[i.historyIndex] ? [history[i.historyIndex].id] : []) : history.map(m => m.id)) : [] } };
     if(isLiveInteractionApp(appId,activeTags)){const live=activeLivePrompt(character.id);if(live)finalPayload.push({role:"system",content:live,_debugMeta:{marker:"active_live"}});}
     return finalPayload;
 }
@@ -2148,7 +2148,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
         }
     }
 
-    const useChronologicalShortTerm = Boolean(unifiedRecentItems && unifiedRecentItems.length > 0);
+    const useChronologicalShortTerm = hasRawTimeline;
     // shortTermMemory/chatHistory 标记条目被关闭时，跳过聊天历史与短期记忆注入
     const groupHistoryMarkerPrompt = preset
         ? preset.prompts.find(p => p.marker && (p.identifier === "shortTermMemory" || p.identifier === "chatHistory"))
@@ -2374,7 +2374,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
     if (finalPayload.length) finalPayload[0]._debugMeta = { ...finalPayload[0]._debugMeta,
         memoryContext: { enabled: historyInjectionEnabled,
             events: historyInjectionEnabled ? (input.unifiedRecentItems || []).flatMap(item => item.kind === "event" ? [{id: item.entryId, source: item.sourceApp, keys: item.sourceKeys, knownBy: item.knownByCharacterIds}] : []) : [],
-            historyIds: historyInjectionEnabled ? history.map(m => m.id) : [] } };
+            historyIds: historyInjectionEnabled ? (hasRawTimeline ? (input.unifiedRecentItems || []).flatMap(i => i.kind === 'history' && history[i.historyIndex] ? [history[i.historyIndex].id] : []) : history.map(m => m.id)) : [] } };
     if(isLiveInteractionApp("group_chat",activeTags)){const live=members.map(m=>{const context=activeLivePrompt(m.character.id);return context?m.character.name+"（只供该成员本人使用）："+context:"";}).filter(Boolean).join("\n");if(live)finalPayload.push({role:"system",content:live+"\n其他群成员不能自动知道他人未公开的现场内容。",_debugMeta:{marker:"active_live"}});}
     return finalPayload;
 }
