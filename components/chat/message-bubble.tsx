@@ -1888,6 +1888,8 @@ export function MediaDetailModal({ msg, characterId, userName, groupSize, onAcce
 
     const isFromUser = msg.role === "user";
     const senderDisplay = isFromUser ? userName : (d?.senderName || msg.senderName || "对方");
+    const senderId = msg.senderCharacterId || (groupSize == null ? characterId : undefined);
+    const senderUiName = isFromUser ? userName : senderId ? chatContactDisplayName(senderId) : chatPokeDisplayName(senderDisplay, userName);
 
     // ── Red packet state ──
     const claimedBy = d?.claimedBy || [];
@@ -2031,7 +2033,8 @@ export function MediaDetailModal({ msg, characterId, userName, groupSize, onAcce
                     <div className="media-modal-label">
                         {isRedPacket ? (d?.label || "恭喜发财，大吉大利") : isTransfer ? (d?.label || "转账") : "代付请求"}
                     </div>
-                    <div className="media-modal-sub">来自 {senderDisplay}</div>
+                    <div className="media-modal-sub">来自 {senderUiName}</div>
+                    {senderDisplay && senderDisplay !== senderUiName && <div className="media-modal-sub">{senderDisplay}</div>}
                     {isTransfer && d?.recipientName && (
                         <div className="media-modal-sub">转给 {d.recipientName}</div>
                     )}
