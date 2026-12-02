@@ -108,7 +108,7 @@ type TimelineCluster = {
 
 function parseEntry(evt: NativeTimelineEntry, userName: string): ParsedEntry | null {
     const content = evt.content;
-    if(evt.dialogue){const d=evt.dialogue;const labels:Record<string,string>={twitter:'X 私信',sms:'短信',phone:'电话',xiaohongshu:'小红书私信'};return {type:'chat',id:evt.id,timestamp:evt.timestamp,sender:d.sender,isUser:d.isUser,message:d.original+(d.translated?'\n'+d.translated:''),sourceApp:evt.sourceApp,sourceLabel:labels[evt.sourceApp]||evt.sourceApp,memoryStream:evt.memoryStream};}
+    if(evt.dialogue){const d=evt.dialogue;const labels:Record<string,string>={twitter:'X 私信',sms:'短信',phone:'电话',netflix:'Netflix 观影',xiaohongshu:'小红书私信'};return {type:'chat',id:evt.id,timestamp:evt.timestamp,sender:d.sender,isUser:d.isUser,message:d.original+(d.translated?'\n'+d.translated:''),sourceApp:evt.sourceApp,sourceLabel:labels[evt.sourceApp]||evt.sourceApp,memoryStream:evt.memoryStream};}
 
     // System message: [私聊 ...] message
     if (evt.sourceApp === "chat" && evt.sourceDetail === "system") {
